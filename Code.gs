@@ -2,17 +2,18 @@
 var API = 'https://api.vvz.nipez.cz/api/submissions/';
 var MAILY = 'from:vvz@nipez.cz subject:Uveřejnění newer_than:30d';
 var LIMIT_MS = 4 * 60 * 1000; // Apps Script běh po 6 minutách ukončí
+var KONTROLA_MINUT = 5; // Apps Script dovoluje jen 1, 5, 10, 15 nebo 30
 var DNI_V_PREHLEDU = 120;
 // Sloupce listu Zakazky
 var ID = 1, STAV = 2, DATA = 3, HODNOCENI = 4, POZNAMKA = 5;
 
-/** První spuštění: založí tabulku, zapne hodinovou kontrolu a načte maily. */
+/** První spuštění: založí tabulku, zapne pravidelnou kontrolu a načte maily. */
 function nastav() {
   tabulka_();
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'synchronizuj') ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger('synchronizuj').timeBased().everyHours(1).create();
+  ScriptApp.newTrigger('synchronizuj').timeBased().everyMinutes(KONTROLA_MINUT).create();
   console.log(synchronizuj());
 }
 
@@ -70,12 +71,13 @@ function nactiMaily_(t, core) {
   var maily = t.getSheetByName('Maily'), zakazky = t.getSheetByName('Zakazky');
   var hotove = {}, zname = {}, ids = [], strana, nove = 0;
   radky_(maily, 1).forEach(function (r) { hotove[r[0]] = true; });
-  radky_(zakazky, 1).forEach(function (r) { zname[r[0]] = true; });
   do {
     var o = Gmail.Users.Messages.list('me', { q: MAILY, maxResults: 100, pageToken: strana });
     (o.messages || []).forEach(function (m) { if (!hotove[m.id]) ids.push(m.id); });
     strana = o.nextPageToken;
   } while (strana);
+  if (!ids.length) return 0;
+  radky_(zakazky, 1).forEach(function (r) { zname[r[0]] = true; });
   ids.reverse().forEach(function (id) {
     var m = Gmail.Users.Messages.get('me', id, { format: 'full' });
     var datum = new Date(Number(m.internalDate)).toISOString();
@@ -101,27 +103,29 @@ function html_(cast) {
 
 /** Vrací počet zakázek, které zůstaly nenačtené. */
 function nactiPodrobnosti_(list, core, konec) {
-  var fronta = radky_(list, 3).map(function (r, i) { return { radek: i + 2, id: r[0], stav: r[1], data: r[2] }; })
+  var fronta = radky_(list, STAV).map(function (r, i) { return { radek: i + 2, id: r[0], stav: r[1] }; })
     .filter(function (r) { return r.stav === 'ceka'; }).reverse();
   var zbyva = 0;
   while (fronta.length && Date.now() < konec) {
     var davka = fronta.splice(0, 5), dotazy = [];
     davka.forEach(function (r) { dotazy.push(dotaz_(r.id), dotaz_('children/search?submission=' + r.id)); });
-    var odp = null;
+    var odp = null, selhalo = 0;
     try { odp = UrlFetchApp.fetchAll(dotazy); } catch (e) { console.warn('Věstník neodpovídá: ' + e.message); }
     davka.forEach(function (r, i) {
-      var z = JSON.parse(r.data), stav = 'hotovo';
+      var z = JSON.parse(list.getRange(r.radek, DATA).getValue()), stav = 'hotovo';
       try {
         Object.assign(z, core.extract(json_(odp[2 * i]), json_(odp[2 * i + 1])));
         delete z.pokusy;
       } catch (e) {
+        selhalo++;
         z.pokusy = (z.pokusy || 0) + 1;
-        stav = z.pokusy < 5 ? 'ceka' : 'chyba';
+        stav = z.pokusy < 20 ? 'ceka' : 'chyba';
         if (stav === 'ceka') zbyva++;
         console.warn(r.id + ': ' + e.message);
       }
       list.getRange(r.radek, STAV, 1, 2).setValues([[stav, JSON.stringify(z)]]);
     });
+    if (selhalo === davka.length) break; // výpadek Věstníku, zkusí to další běh
     Utilities.sleep(1000); // šetříme server Věstníku
   }
   return zbyva + fronta.length;

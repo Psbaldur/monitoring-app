@@ -5,7 +5,7 @@ Běží ve vašem Google účtu (Apps Script), data ukládá do vaší Tabulky G
 
 ## Instalace (asi 10 minut, na počítači)
 
-1. Přihlaste se do Google účtu, kam maily chodí, otevřete https://script.google.com a zvolte **Nový projekt**. Pojmenujte ho.
+1. Přihlaste se do Google účtu, kam maily chodí (ideálně v samostatném profilu prohlížeče nebo anonymním okně, aby se nepletl s jiným účtem), otevřete https://script.google.com a zvolte **Nový projekt**. Pojmenujte ho.
 2. **Nastavení projektu** (ozubené kolo) → zaškrtněte **Zobrazovat v editoru soubor manifestu appsscript.json**.
 3. V **Editoru** nahraďte celý obsah souborů obsahem z tohoto balíčku:
    - `appsscript.json` → `appsscript.json`
@@ -18,7 +18,14 @@ Běží ve vašem Google účtu (Apps Script), data ukládá do vaší Tabulky G
 6. Po doběhnutí: **Nasadit → Nové nasazení → Webová aplikace**, spouštět jako **já**, přístup **jen já**. Dostanete adresu aplikace, uložte si ji do záložek.
 7. V aplikaci přidejte klíčová slova.
 
-Dál se maily kontrolují samy každou hodinu. První běh načte posledních 30 dní; co nestihne do 4 minut, dodělá příště.
+Dál se maily kontrolují samy každých 5 minut (`KONTROLA_MINUT` v `Code.gs`; po změně znovu spusťte `nastav`). První běh načte posledních 30 dní; co nestihne do 4 minut, dodělá příště.
+
+## Samostatná schránka
+
+Maily z Věstníku musí chodit do účtu, ve kterém aplikace běží. Buď si na webu Věstníku nastavte odběr na novou adresu,
+nebo je ve staré schránce přeposílejte: **Nastavení → Přeposílání a protokol POP/IMAP → Přidat adresu pro přeposílání**,
+potvrďte kód, který přijde do nové schránky, a vytvořte filtr `from:vvz@nipez.cz` s akcí **Přeposlat**.
+Ručně přeposlaný mail aplikace nenajde, protože má jiného odesílatele.
 
 ## Klíčová slova
 
