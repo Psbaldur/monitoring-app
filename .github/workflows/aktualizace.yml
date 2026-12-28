@@ -39,6 +39,7 @@ jobs:
           GMAIL_HESLO: ${{ secrets.GMAIL_HESLO }}
           HESLO: ${{ secrets.HESLO }}
           SLOVA: ${{ secrets.SLOVA }}
+          PREPOSLAL: ${{ secrets.PREPOSLAL }}
         run: node src/aktualizuj.js
       - name: Uložit zašifrovaná data
         if: steps.nastaveni.outputs.hotovo == 'true'

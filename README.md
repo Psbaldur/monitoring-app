@@ -8,7 +8,7 @@ zašifrované na GitHub Pages. Stránka se otevře jen s heslem, dešifruje se a
 ## Nastavení (jednou)
 
 1. **Maily.** Na webu Věstníku nastavte odběr na schránku určenou jen pro tuto aplikaci.
-   Případně je do ní automaticky přeposílejte filtrem `from:vvz@nipez.cz`; ručně přeposlaný mail aplikace nenajde.
+   Případně je do ní automaticky přeposílejte filtrem `from:vvz@nipez.cz`. Ručně přeposlané maily se berou jen při prvním spuštění, viz `PREPOSLAL`.
 2. **Heslo aplikace.** V Google účtu té schránky zapněte dvoufázové ověření a na
    https://myaccount.google.com/apppasswords vytvořte heslo aplikace (16 písmen).
 3. **Secrets.** V repozitáři **Settings → Secrets and variables → Actions → New repository secret** přidejte:
@@ -18,6 +18,7 @@ zašifrované na GitHub Pages. Stránka se otevře jen s heslem, dešifruje se a
    | `GMAIL_ADRESA` | adresa schránky |
    | `GMAIL_HESLO` | heslo aplikace z kroku 2 |
    | `HESLO` | heslo ke stránce, aspoň 16 znaků, nejlépe 5 náhodných slov |
+   | `PREPOSLAL` | nepovinné: adresa, ze které jste maily ručně přeposlali; platí jen do uložení prvních zakázek, pak ji můžete smazat |
    | `SLOVA` | nepovinné: společná klíčová slova, viz níže |
 
 4. **Viditelnost.** GitHub Pages ze soukromého repozitáře vyžadují placený tarif. V tarifu zdarma ho změňte na veřejný

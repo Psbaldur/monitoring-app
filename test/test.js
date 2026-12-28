@@ -22,16 +22,18 @@ assert.throws(() => slova('oprava = hodně'));
 (async () => {
   const slozka = fs.mkdtempSync(path.join(os.tmpdir(), 'hz-')), heslo = 'zkušební heslo jen pro test';
   const id2 = id.replace(/^0/, '1');
+  const hledano = [];
   let stazeno = 0, vypadek = true;
   const beh = (h = heslo) => aktualizuj({
-    slozka, heslo: h, textSlov: 'most = 5', pauza: 0,
-    nactiMaily: async () => [{ datum: new Date('2026-12-27T23:30:00Z'), html: link(id) + link(id2) }],
+    slozka, heslo: h, textSlov: 'most = 5', preposlal: ' ja@example.com ', pauza: 0,
+    nactiMaily: async (dni, od) => hledano.push(od.join()) && [{ datum: new Date('2026-12-27T23:30:00Z'), html: link(id) + link(id2).replace('<a ', '<a target="_blank" ') }],
     stahni: async i => { if (vypadek && i === id2) throw new Error('HTTP 503'); stazeno++; return [{ data: { nazevZakazky: 'A & B', zadavatele: [{ nazev: 'Město' }] } }, [{ data: { 'BT-24-Lot': 'Popis' } }]]; }
   });
   assert.deepEqual(await beh(), { nove: 2, ceka: 1 });
   vypadek = false;
   assert.deepEqual(await beh(), { nove: 0, ceka: 0 });
   await beh();
+  assert.deepEqual(hledano, ['vvz@nipez.cz,ja@example.com', 'vvz@nipez.cz', 'vvz@nipez.cz']);
   assert.equal(stazeno, 2, 'hotové zakázky se nestahují znovu');
   const ix = JSON.parse(fs.readFileSync(path.join(slozka, 'index.json')));
   assert.deepEqual(ix.dny, ['2026-12-28']); // den podle českého času

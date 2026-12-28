@@ -6,14 +6,18 @@ function htmlCast(uzel) {
   return null;
 }
 
-/** Maily z Věstníku za posledních `dni` dní jako [{ datum, html }], od nejstaršího. Nic ve schránce nemění. */
-exports.nactiMaily = async function (user, pass, dni) {
+/** Maily od daných odesílatelů za posledních `dni` dní jako [{ datum, html }], od nejstaršího. Nic ve schránce nemění. */
+exports.nactiMaily = async function (user, pass, dni, odesilatele) {
   const c = new ImapFlow({ host: 'imap.gmail.com', port: 993, secure: true, auth: { user, pass: pass.replace(/\s/g, '') }, logger: false });
   await c.connect();
   try {
     const vse = (await c.list()).find(b => b.specialUse === '\\All');
     await c.mailboxOpen(vse ? vse.path : 'INBOX', { readOnly: true });
-    const uids = await c.search({ from: 'vvz@nipez.cz', since: new Date(Date.now() - dni * 864e5) }, { uid: true }) || [];
+    const uids = new Set();
+    for (const from of odesilatele) {
+      const nalez = await c.search({ from, since: new Date(Date.now() - dni * 864e5) }, { uid: true });
+      (nalez || []).forEach(u => uids.add(u));
+    }
     const out = [];
     for (const uid of uids) {
       const m = await c.fetchOne(String(uid), { internalDate: true, bodyStructure: true }, { uid: true });

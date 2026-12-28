@@ -3,6 +3,7 @@ const fs = require('fs'), path = require('path');
 const Sifra = require('../web/sifra.js');
 const core = require('../web/core.js').Core();
 
+const VESTNIK = 'vvz@nipez.cz';
 const DNI = 30, ITERACE = 600000, DAVKA = 5, MAX_POKUSU = 10;
 const denPraha = d => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' });
 
@@ -16,7 +17,7 @@ function slova(text) {
   });
 }
 
-async function aktualizuj({ slozka, heslo, textSlov, nactiMaily, stahni, pauza = 1000 }) {
+async function aktualizuj({ slozka, heslo, textSlov, preposlal, nactiMaily, stahni, pauza = 1000 }) {
   if (!heslo || heslo.trim().length < 16) throw new Error('HESLO musí mít aspoň 16 znaků, nejlépe 5 náhodných slov.');
   const spolecna = slova(textSlov);
   fs.mkdirSync(slozka, { recursive: true });
@@ -36,8 +37,12 @@ async function aktualizuj({ slozka, heslo, textSlov, nactiMaily, stahni, pauza =
     dny[d].forEach(z => zname.add(z.id));
   }
 
+  // Ručně přeposlané maily se berou jen do chvíle, než se uloží první zakázky.
+  const odesilatele = [VESTNIK];
+  if (preposlal && preposlal.trim() && !index.dny.length) odesilatele.push(preposlal.trim());
+
   let nove = 0;
-  for (const m of await nactiMaily(DNI)) {
+  for (const m of await nactiMaily(DNI, odesilatele)) {
     const d = denPraha(m.datum);
     for (const z of core.parseMail(m.html)) {
       if (zname.has(z.id)) continue;
@@ -80,10 +85,10 @@ async function aktualizuj({ slozka, heslo, textSlov, nactiMaily, stahni, pauza =
 module.exports = { aktualizuj, slova };
 
 if (require.main === module) {
-  const { GMAIL_ADRESA, GMAIL_HESLO, HESLO, SLOVA } = process.env;
+  const { GMAIL_ADRESA, GMAIL_HESLO, HESLO, SLOVA, PREPOSLAL } = process.env;
   aktualizuj({
-    slozka: path.join(__dirname, '../web/data'), heslo: HESLO, textSlov: SLOVA,
-    nactiMaily: dni => require('./gmail').nactiMaily(GMAIL_ADRESA, GMAIL_HESLO, dni),
+    slozka: path.join(__dirname, '../web/data'), heslo: HESLO, textSlov: SLOVA, preposlal: PREPOSLAL,
+    nactiMaily: (dni, od) => require('./gmail').nactiMaily(GMAIL_ADRESA, GMAIL_HESLO, dni, od),
     stahni: require('./vestnik').stahni
   }).catch(e => { console.error('::error::' + (e.authenticationFailed ? 'Gmail odmítl přihlášení. Zkontrolujte GMAIL_ADRESA a GMAIL_HESLO (heslo aplikace).' : e.message)); process.exit(1); });
 }
