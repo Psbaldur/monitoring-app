@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<base target="_blank">
+<title>Hlídač zakázek</title>
+<style>
+:root{--bg:#f5f6f4;--card:#fff;--ink:#1d2521;--mut:#5d6862;--line:#d9deda;--acc:#17614a;--accbg:#e1efe9;--warn:#a13c12;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#141816;--card:#1d2320;--ink:#e6ebe8;--mut:#9ba7a1;--line:#343d38;--acc:#7fcfb0;--accbg:#223a31;--warn:#f0986f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:20px 16px 60px}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between}
+h1{font-size:22px;margin:0}
+h2{font-size:15px;margin:0 0 8px}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}
+button[aria-pressed=true]{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:600}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+section,article{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-top:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mut{color:var(--mut);font-size:13px}
+.chip{display:inline-flex;gap:6px;align-items:center;background:var(--accbg);border-radius:6px;padding:2px 4px 2px 9px;font-size:14px}
+.chip.ex{background:none;border:1px dashed var(--warn);color:var(--warn)}
+.chip button{border:0;background:none;padding:0 6px}
+article{display:grid;grid-template-columns:52px 1fr;gap:4px 12px}
+.sc{font-size:22px;font-weight:700;color:var(--acc);text-align:center;font-variant-numeric:tabular-nums}
+.sc.z{color:var(--mut);font-weight:400}
+article h3{font-size:16px;line-height:1.35;margin:0;overflow-wrap:anywhere}
+article h3 a{color:inherit}
+article p{margin:6px 0;white-space:pre-line;overflow-wrap:anywhere}
+.soon{color:var(--warn);font-weight:600}
+textarea{width:100%;min-height:38px;resize:vertical}
+#q{flex:1;min-width:180px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Hlídač zakázek</h1><div class="row"><span id="stav" class="mut" role="status"></span><button id="sync">Zkontrolovat maily</button></div></header>
+
+<section>
+<h2>Klíčová slova</h2>
+<form id="kf" class="row">
+<input id="kv" aria-label="Klíčové slovo" placeholder="např. rekonstrukce" required maxlength="80">
+<select id="kw" aria-label="Důležitost"><option value="1">trochu důležité (1)</option><option value="3" selected>důležité (3)</option><option value="5">klíčové (5)</option><option value="0">vyřadit zakázku</option></select>
+<button>Přidat</button>
+</form>
+<div id="ks" class="row" style="margin-top:10px"></div>
+<p class="mut" style="margin:10px 0 0">Skloňování se řeší samo. <b>elektro*</b> najde vše, co tak začíná, <b>cpv:45</b> celou skupinu CPV. Shoda v názvu nebo CPV platí dvojnásob.</p>
+</section>
+
+<div class="row" style="margin-top:16px">
+<div class="row" id="tabs" role="group" aria-label="Zobrazit"></div>
+<input id="q" type="search" placeholder="Hledat v zakázkách" aria-label="Hledat v zakázkách">
+<select id="sort" aria-label="Řazení"><option value="body">podle relevance</option><option value="lhuta">podle lhůty</option><option value="datum">nejnovější</option></select>
+</div>
+<div class="row mut" style="margin-top:8px"><label><input type="checkbox" id="only" checked> jen se shodou</label><label><input type="checkbox" id="open"> jen s běžící lhůtou</label><span id="cnt"></span></div>
+<div id="list"></div>
+<button id="more" hidden style="margin-top:12px">Zobrazit další</button>
+</main>
+<script>var core = (<?!= Core.toString() ?>)();</script>
+<script>
+var $ = function (i) { return document.getElementById(i); };
+var S = { zakazky: [], slova: [] }, tab = 'nove', limit = 50;
+var TABS = { nove: 'Nehodnocené', ano: 'Zajímavé', ne: 'Nezajímavé', vyr: 'Vyřazené slovem', vse: 'Vše' };
+
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function say(t) { $('stav').textContent = t; }
+function call(fn, args, ok) {
+  var r = google.script.run.withFailureHandler(function (e) { say('Chyba: ' + e.message); $('sync').disabled = false; }).withSuccessHandler(ok || function () {});
+  r[fn].apply(r, args || []);
+}
+function day(s) { return s ? new Date(s).toLocaleDateString('cs-CZ') : ''; }
+
+function rescore() { S.zakazky.forEach(function (z) { z.r = core.score(z, S.slova); }); limit = 50; draw(); }
+
+function visible() {
+  var q = $('q').value.trim(), now = Date.now(), so = $('sort').value;
+  var l = S.zakazky.filter(function (z) {
+    if (tab === 'vyr' ? !z.r.vyrazeno : tab !== 'vse' && (z.r.vyrazeno && tab === 'nove' || (z.hodnoceni || 'nove') !== tab)) return false;
+    if (tab === 'nove' && $('only').checked && S.slova.some(function (k) { return k.vaha; }) && !z.r.body) return false;
+    if ($('open').checked && !(z.lhuta && new Date(z.lhuta) > now)) return false;
+    return !q || core.contains(core.index([z.nazev, z.zadavatel, z.popis].join(' ')), q.split(/\s+/).map(function (w) { return w.replace(/\*?$/, '*'); }).join(' '));
+  });
+  var by = {
+    body: function (a, b) { return b.r.body - a.r.body || (a.datum < b.datum ? 1 : -1); },
+    lhuta: function (a, b) { return (a.lhuta ? +new Date(a.lhuta) : Infinity) - (b.lhuta ? +new Date(b.lhuta) : Infinity) || 0; },
+    datum: function (a, b) { return a.datum < b.datum ? 1 : a.datum > b.datum ? -1 : 0; }
+  };
+  return l.sort(by[so]);
+}
+
+function card(z) {
+  var a = el('article'), b = el('div'), h = el('h3'), l = el('a', '', z.nazev);
+  a.appendChild(el('div', 'sc' + (z.r.body ? '' : ' z'), z.r.body));
+  l.href = 'https://vvz.nipez.cz/vyhledat-formular/' + z.id; l.rel = 'noopener';
+  h.appendChild(l); b.appendChild(h);
+  b.appendChild(el('div', 'mut', [z.zadavatel, z.druh, z.hodnota && Number(z.hodnota).toLocaleString('cs-CZ') + ' ' + (z.mena || ''), z.cpv && z.cpv.length && 'CPV ' + z.cpv.join(', ')].filter(Boolean).join(' · ')));
+  if (z.lhuta) { var d = (new Date(z.lhuta) - Date.now()) / 864e5; b.appendChild(el('div', d > 0 && d < 7 ? 'soon' : 'mut', (d > 0 ? 'Lhůta do ' : 'Lhůta vypršela ') + day(z.lhuta))); }
+  if (z.stav === 'ceka') b.appendChild(el('div', 'mut', 'Podrobnosti se ještě načítají, hodnotí se jen název.'));
+  if (z.stav === 'chyba') b.appendChild(el('div', 'mut', 'Podrobnosti se nepodařilo načíst, hodnotí se jen název.'));
+  if (z.popis) { var t = z.popis, p = el('p', '', t.slice(0, 280)); b.appendChild(p); if (t.length > 280) { p.textContent += '…'; var m = el('button', '', 'Celý popis'); m.onclick = function () { p.textContent = t; m.remove(); }; b.appendChild(m); } }
+  if (z.r.shody.length) { var s = el('div', 'row'); s.style.margin = '8px 0'; z.r.shody.forEach(function (k) { var c = el('span', 'chip' + (k.body ? '' : ' ex'), k.vyraz + (k.body ? ' +' + k.body : '')); c.style.paddingRight = '9px'; s.appendChild(c); }); b.appendChild(s); }
+  var r = el('div', 'row'); r.style.marginTop = '8px';
+  [['ano', 'Zajímá mě'], ['ne', 'Nezajímá']].forEach(function (o) {
+    var x = el('button', '', o[1]); x.setAttribute('aria-pressed', z.hodnoceni === o[0]);
+    x.onclick = function () { z.hodnoceni = z.hodnoceni === o[0] ? '' : o[0]; save(z); draw(); }; r.appendChild(x);
+  });
+  b.appendChild(r);
+  if (z.hodnoceni || z.poznamka) { var n = el('textarea'); n.style.marginTop = '8px'; n.placeholder = 'Poznámka'; n.setAttribute('aria-label', 'Poznámka'); n.maxLength = 5000; n.value = z.poznamka || ''; n.onchange = function () { z.poznamka = n.value; save(z); }; b.appendChild(n); }
+  a.appendChild(b); return a;
+}
+function save(z) { say('Ukládám…'); call('ulozHodnoceni', [z.id, z.hodnoceni || '', z.poznamka || ''], function () { say('Uloženo'); }); }
+
+function draw() {
+  var t = $('tabs'); t.textContent = '';
+  Object.keys(TABS).forEach(function (k) { var b = el('button', '', TABS[k]); b.setAttribute('aria-pressed', k === tab); b.onclick = function () { tab = k; limit = 50; draw(); }; t.appendChild(b); });
+  var ks = $('ks'); ks.textContent = S.slova.length ? '' : 'Zatím žádná slova, zobrazují se všechny zakázky.';
+  S.slova.forEach(function (k, i) { var c = el('span', 'chip' + (k.vaha ? '' : ' ex'), k.vyraz + (k.vaha ? ' · ' + k.vaha : ' · vyřadit')), x = el('button', '', '×'); x.setAttribute('aria-label', 'Odebrat ' + k.vyraz); x.onclick = function () { S.slova.splice(i, 1); keep(); }; c.appendChild(x); ks.appendChild(c); });
+  var l = visible(), f = document.createDocumentFragment();
+  l.slice(0, limit).forEach(function (z) { f.appendChild(card(z)); });
+  if (!l.length) f.appendChild(el('section', '', S.zakazky.length ? 'Žádná zakázka neodpovídá filtru.' : 'Zatím žádné zakázky. Klikněte na „Zkontrolovat maily“.'));
+  $('list').textContent = ''; $('list').appendChild(f);
+  $('cnt').textContent = 'Zobrazeno ' + Math.min(limit, l.length) + ' z ' + S.zakazky.length + ' zakázek';
+  $('more').hidden = l.length <= limit;
+}
+function keep() { rescore(); say('Ukládám…'); call('ulozSlova', [S.slova], function () { say('Uloženo'); }); }
+function load(msg) { call('nactiData', [], function (j) { S = JSON.parse(j); rescore(); say(msg || ''); $('sync').disabled = false; }); }
+
+$('kf').onsubmit = function (e) {
+  e.preventDefault(); var v = $('kv').value.trim(); if (!v) return;
+  S.slova = S.slova.filter(function (k) { return k.vyraz.toLowerCase() !== v.toLowerCase(); });
+  S.slova.push({ vyraz: v, vaha: +$('kw').value }); $('kv').value = ''; keep();
+};
+$('sync').onclick = function () { this.disabled = true; say('Kontroluji maily, může to trvat několik minut…'); call('synchronizuj', [], load); };
+$('more').onclick = function () { limit += 50; draw(); };
+['q', 'sort', 'only', 'open'].forEach(function (i) { $(i).addEventListener('input', function () { limit = 50; draw(); }); });
+say('Načítám…'); load();
+</script>
+</body>
+</html>
