@@ -1,0 +1,59 @@
+name: Aktualizace zakázek
+on:
+  schedule:
+    # UTC. V zimě 6:50 a 7:50, v létě 7:50 a 8:50 českého času; druhý běh doplní, co první nestihl.
+    - cron: '50 5,6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: aktualizace
+jobs:
+  aktualizace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: ${{ steps.web.outputs.page_url }}
+    steps:
+      - name: Kontrola nastavení
+        id: nastaveni
+        env:
+          HOTOVO: ${{ secrets.GMAIL_ADRESA != '' && secrets.GMAIL_HESLO != '' && secrets.HESLO != '' }}
+        run: |
+          echo "hotovo=$HOTOVO" >> "$GITHUB_OUTPUT"
+          [ "$HOTOVO" = true ] || echo "::warning::Chybí GMAIL_ADRESA, GMAIL_HESLO nebo HESLO v Settings > Secrets and variables > Actions."
+      - if: steps.nastaveni.outputs.hotovo == 'true'
+        uses: actions/checkout@v7
+      - if: steps.nastaveni.outputs.hotovo == 'true'
+        uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - if: steps.nastaveni.outputs.hotovo == 'true'
+        run: npm ci --ignore-scripts
+      - name: Načíst maily a zakázky
+        if: steps.nastaveni.outputs.hotovo == 'true'
+        env:
+          GMAIL_ADRESA: ${{ secrets.GMAIL_ADRESA }}
+          GMAIL_HESLO: ${{ secrets.GMAIL_HESLO }}
+          HESLO: ${{ secrets.HESLO }}
+          SLOVA: ${{ secrets.SLOVA }}
+        run: node src/aktualizuj.js
+      - name: Uložit zašifrovaná data
+        if: steps.nastaveni.outputs.hotovo == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add web/data
+          git commit -m 'Aktualizace dat'
+          git pull --rebase
+          git push
+      - if: steps.nastaveni.outputs.hotovo == 'true'
+        uses: actions/configure-pages@v6
+      - if: steps.nastaveni.outputs.hotovo == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with: { path: web }
+      - id: web
+        if: steps.nastaveni.outputs.hotovo == 'true'
+        uses: actions/deploy-pages@v5

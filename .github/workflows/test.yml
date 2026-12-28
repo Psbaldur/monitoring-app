@@ -1,0 +1,25 @@
+name: Test
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - name: Věstník odpovídá
+        run: |
+          node -e "
+          const core = require('./web/core.js').Core();
+          require('./src/vestnik').stahni('b25f9f82-2461-4e09-82ef-522368ac8744').then(d => {
+            const z = core.extract(...d);
+            if (!z.popis || !z.cpv.length) throw new Error('Věstník změnil formát dat');
+            console.log(z.zadavatel, z.cpv);
+          })"

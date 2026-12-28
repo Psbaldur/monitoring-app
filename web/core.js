@@ -1,7 +1,4 @@
-/**
- * Čistá logika bez závislosti na Googlu. Běží na serveru i v prohlížeči
- * (Index.html si ji vkládá přes Core.toString()), takže musí být soběstačná.
- */
+/** Čtení mailu, vytěžení údajů a bodování. Používá server i prohlížeč. */
 function Core() {
   var ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 

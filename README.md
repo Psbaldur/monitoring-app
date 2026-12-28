@@ -1,45 +1,59 @@
 # Hlídač zakázek
 
-Čte maily z Věstníku veřejných zakázek, stáhne podrobnosti a řadí zakázky podle klíčových slov.
-Běží ve vašem Google účtu (Apps Script), data ukládá do vaší Tabulky Google.
+Každé ráno přečte mail z Věstníku veřejných zakázek, stáhne podrobnosti zakázek a zveřejní je
+zašifrované na GitHub Pages. Stránka se otevře jen s heslem, dešifruje se až v prohlížeči.
 
-## Instalace (asi 10 minut, na počítači)
+![Náhled](docs/nahled.png)
 
-1. Přihlaste se do Google účtu, kam maily chodí (ideálně v samostatném profilu prohlížeče nebo anonymním okně, aby se nepletl s jiným účtem), otevřete https://script.google.com a zvolte **Nový projekt**. Pojmenujte ho.
-2. **Nastavení projektu** (ozubené kolo) → zaškrtněte **Zobrazovat v editoru soubor manifestu appsscript.json**.
-3. V **Editoru** nahraďte celý obsah souborů obsahem z tohoto balíčku:
-   - `appsscript.json` → `appsscript.json`
-   - `Kód.gs` (nebo `Code.gs`) → `Code.gs`
-   - **+ → Skript**, název `Core` → `Core.gs`
-   - **+ → HTML**, název `Index` → `Index.html`
-4. Uložte. Nahoře vyberte funkci **nastav** a klikněte na **Spustit**.
-5. Google požádá o oprávnění. Protože jde o váš vlastní neověřený skript, ukáže varování: **Rozšířené → Přejít na projekt**.
-   Oprávnění: čtení Gmailu (jen čtení), Tabulky, připojení k Věstníku, plánované spouštění.
-6. Po doběhnutí: **Nasadit → Nové nasazení → Webová aplikace**, spouštět jako **já**, přístup **jen já**. Dostanete adresu aplikace, uložte si ji do záložek.
-7. V aplikaci přidejte klíčová slova.
+## Nastavení (jednou)
 
-Dál se maily kontrolují samy každý den kolem 8:00 (Google drží čas s odchylkou do 15 minut). Hodinu změníte v `Code.gs` u `HODINA_KONTROLY`, potom znovu spusťte `nastav`. Mimo to jde kontrolu spustit tlačítkem **Zkontrolovat maily**. První běh načte posledních 30 dní; co nestihne do 4 minut, dodělá sám po 10 minutách.
+1. **Maily.** Na webu Věstníku nastavte odběr na schránku určenou jen pro tuto aplikaci.
+   Případně je do ní automaticky přeposílejte filtrem `from:vvz@nipez.cz`; ručně přeposlaný mail aplikace nenajde.
+2. **Heslo aplikace.** V Google účtu té schránky zapněte dvoufázové ověření a na
+   https://myaccount.google.com/apppasswords vytvořte heslo aplikace (16 písmen).
+3. **Secrets.** V repozitáři **Settings → Secrets and variables → Actions → New repository secret** přidejte:
 
-## Samostatná schránka
+   | Název | Hodnota |
+   |---|---|
+   | `GMAIL_ADRESA` | adresa schránky |
+   | `GMAIL_HESLO` | heslo aplikace z kroku 2 |
+   | `HESLO` | heslo ke stránce, aspoň 16 znaků, nejlépe 5 náhodných slov |
+   | `SLOVA` | nepovinné: společná klíčová slova, viz níže |
 
-Maily z Věstníku musí chodit do účtu, ve kterém aplikace běží. Buď si na webu Věstníku nastavte odběr na novou adresu,
-nebo je ve staré schránce přeposílejte: **Nastavení → Přeposílání a protokol POP/IMAP → Přidat adresu pro přeposílání**,
-potvrďte kód, který přijde do nové schránky, a vytvořte filtr `from:vvz@nipez.cz` s akcí **Přeposlat**.
-Ručně přeposlaný mail aplikace nenajde, protože má jiného odesílatele.
+4. **Viditelnost.** GitHub Pages ze soukromého repozitáře vyžadují placený tarif. V tarifu zdarma ho změňte na veřejný
+   (**Settings → General → Danger Zone → Change visibility**). Veřejný pak bude kód a zašifrovaná data, ne Secrets.
+5. **Pages.** **Settings → Pages → Source: GitHub Actions**.
+6. **První spuštění.** **Actions → Aktualizace zakázek → Run workflow**. Načte posledních 30 dní, může trvat přes 10 minut.
+   Adresa stránky se objeví u doběhlé úlohy.
+
+Dál běží sama každý den kolem 7:50 českého času a pro jistotu ještě jednou o hodinu vedle (podle letního času). GitHub může start opozdit.
 
 ## Klíčová slova
 
-- Váha 1, 3 nebo 5; shoda v názvu nebo CPV se počítá dvojnásobně.
-- `rekonstrukce` najde běžné skloňované tvary, `elektro*` vše, co tak začíná, `cpv:45` skupinu CPV.
-- Zkratky do tří znaků (IT, BIM) musí sedět přesně.
-- „Vyřadit zakázku“ přesune zakázku do záložky Vyřazené slovem, nic se nemaže.
+Společná slova pro všechny jsou v `SLOVA`, na každém řádku jedno:
 
-## Omezení
+```
+rekonstrukce = 5
+informační systém = 3
+cpv:72 = 3
+lék = vyřadit
+```
 
-- Data se čtou z rozhraní, které používá sám web Věstníku. Není to doložené veřejné API, může se změnit. Pak se zakázky dál načtou z mailu, ale jen s názvem.
-- `robots.txt` tohoto rozhraní zakazuje automatické procházení. Aplikace otevírá jen zakázky z vašich mailů, každou jednou a s prodlevami. Podmínky si případně ověřte u provozovatele Věstníku.
-- Přílohy a zadávací dokumentace na profilech zadavatelů se neprocházejí.
+Kdokoli si je na stránce může upravit, ale jen ve svém prohlížeči. Tlačítko **Kopírovat slova** je převede do tohoto formátu
+pro vložení do `SLOVA`; projeví se po další aktualizaci. Skloňování se řeší samo, `elektro*` najde vše, co tak začíná.
+Zkratky do tří znaků musí sedět přesně. Shoda v názvu nebo CPV platí dvojnásob.
 
-## Úprava kódu
+## Bezpečnost a omezení
 
-Po změně: **Nasadit → Spravovat nasazení → upravit → Nová verze**. Test logiky: `node test/test.js`.
+- Zašifrovaná data si může kdokoli stáhnout a heslo zkoušet hádat, proto musí být dlouhé.
+- Změna hesla: změňte `HESLO`, smažte složku `web/data` a spusťte aktualizaci (vrátí se posledních 30 dní).
+  Kdo znal staré heslo, dál přečte starší data z historie repozitáře.
+- Hodnocení a poznámky zůstávají v prohlížeči, kolegové je nevidí.
+- Data se čtou z rozhraní, které používá web Věstníku. Není to doložené veřejné API a může se změnit.
+  Jeho `robots.txt` zakazuje automatické procházení; aplikace otevírá jen zakázky z mailů, zpravidla jednou a s pauzami.
+  Podmínky ověřte u provozovatele.
+
+## Vývoj
+
+`npm ci && npm test`. Zdroj dat je v `src/vestnik.js`, další zdroje (například média) lze přidat vedle něj.
+Starší varianta pro Google Apps Script je v historii, commit `d9c7df6`.

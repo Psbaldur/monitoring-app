@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>Hlídač zakázek</title>
+<style>
+:root{--bg:#f5f6f4;--card:#fff;--ink:#1d2521;--mut:#5d6862;--line:#d9deda;--acc:#17614a;--accbg:#e1efe9;--warn:#a13c12;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#141816;--card:#1d2320;--ink:#e6ebe8;--mut:#9ba7a1;--line:#343d38;--acc:#7fcfb0;--accbg:#223a31;--warn:#f0986f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:20px 16px 60px}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between}
+h1{font-size:22px;margin:0}
+h2{font-size:15px;margin:0 0 8px}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}
+button[aria-pressed=true]{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:600}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+section,article{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-top:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mut{color:var(--mut);font-size:13px}
+.chip{display:inline-flex;gap:6px;align-items:center;background:var(--accbg);border-radius:6px;padding:2px 4px 2px 9px;font-size:14px}
+.chip.ex{background:none;border:1px dashed var(--warn);color:var(--warn)}
+.chip button{border:0;background:none;padding:0 6px}
+article{display:grid;grid-template-columns:52px 1fr;gap:4px 12px}
+.sc{font-size:22px;font-weight:700;color:var(--acc);text-align:center;font-variant-numeric:tabular-nums}
+.sc.z{color:var(--mut);font-weight:400}
+article h3{font-size:16px;line-height:1.35;margin:0;overflow-wrap:anywhere}
+article h3 a{color:inherit}
+article p{margin:6px 0;white-space:pre-line;overflow-wrap:anywhere}
+.soon{color:var(--warn);font-weight:600}
+textarea{width:100%;min-height:38px;resize:vertical}
+#q{flex:1;min-width:180px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main id="zamek" hidden>
+<h1>Hlídač zakázek</h1>
+<section><form id="hf">
+<label for="heslo">Heslo</label>
+<div class="row" style="margin:6px 0"><input id="heslo" type="password" autocomplete="current-password" required style="flex:1;min-width:200px"><button id="hb">Otevřít</button></div>
+<label class="mut"><input type="checkbox" id="pamatuj"> zapamatovat na tomto zařízení</label>
+<p id="hs" class="mut" role="status"></p>
+</form></section>
+</main>
+<main id="app" hidden>
+<header><h1>Hlídač zakázek</h1><div class="row"><span id="stav" class="mut" role="status"></span><button id="zamkni">Zamknout</button></div></header>
+
+<section>
+<h2>Klíčová slova</h2>
+<form id="kf" class="row">
+<input id="kv" aria-label="Klíčové slovo" placeholder="např. rekonstrukce" required maxlength="80">
+<select id="kw" aria-label="Důležitost"><option value="1">trochu důležité (1)</option><option value="3" selected>důležité (3)</option><option value="5">klíčové (5)</option><option value="0">vyřadit zakázku</option></select>
+<button>Přidat</button>
+</form>
+<div id="ks" class="row" style="margin-top:10px"></div>
+<p class="mut" style="margin:10px 0 0">Skloňování se řeší samo. <b>elektro*</b> najde vše, co tak začíná, <b>cpv:45</b> celou skupinu CPV. Shoda v názvu nebo CPV platí dvojnásob.</p>
+<div class="row" style="margin-top:8px"><button id="spol" hidden>Vrátit společná slova</button><button id="kopir">Kopírovat slova</button><span class="mut">Slova, hodnocení i poznámky se ukládají jen v tomto prohlížeči.</span></div>
+</section>
+
+<div class="row" style="margin-top:16px">
+<div class="row" id="tabs" role="group" aria-label="Zobrazit"></div>
+<input id="q" type="search" placeholder="Hledat v zakázkách" aria-label="Hledat v zakázkách">
+<select id="sort" aria-label="Řazení"><option value="body">podle relevance</option><option value="lhuta">podle lhůty</option><option value="datum">nejnovější</option></select>
+</div>
+<div class="row mut" style="margin-top:8px"><label><input type="checkbox" id="only" checked> jen se shodou</label><label><input type="checkbox" id="open"> jen s běžící lhůtou</label><span id="cnt"></span></div>
+<div id="list"></div>
+<button id="more" hidden style="margin-top:12px">Zobrazit další</button>
+</main>
+<script src="core.js"></script>
+<script src="sifra.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "monitoring-app",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node test/test.js"
+  },
+  "dependencies": {
+    "imapflow": "^2.15.2"
+  }
+}
