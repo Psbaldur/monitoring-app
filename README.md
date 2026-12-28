@@ -18,7 +18,7 @@ Běží ve vašem Google účtu (Apps Script), data ukládá do vaší Tabulky G
 6. Po doběhnutí: **Nasadit → Nové nasazení → Webová aplikace**, spouštět jako **já**, přístup **jen já**. Dostanete adresu aplikace, uložte si ji do záložek.
 7. V aplikaci přidejte klíčová slova.
 
-Dál se maily kontrolují samy každých 5 minut (`KONTROLA_MINUT` v `Code.gs`; po změně znovu spusťte `nastav`). První běh načte posledních 30 dní; co nestihne do 4 minut, dodělá příště.
+Dál se maily kontrolují samy každý den kolem 8:00 (Google drží čas s odchylkou do 15 minut). Hodinu změníte v `Code.gs` u `HODINA_KONTROLY`, potom znovu spusťte `nastav`. Mimo to jde kontrolu spustit tlačítkem **Zkontrolovat maily**. První běh načte posledních 30 dní; co nestihne do 4 minut, dodělá sám po 10 minutách.
 
 ## Samostatná schránka
 

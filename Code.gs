@@ -2,20 +2,28 @@
 var API = 'https://api.vvz.nipez.cz/api/submissions/';
 var MAILY = 'from:vvz@nipez.cz subject:Uveřejnění newer_than:30d';
 var LIMIT_MS = 4 * 60 * 1000; // Apps Script běh po 6 minutách ukončí
-var KONTROLA_MINUT = 5; // Apps Script dovoluje jen 1, 5, 10, 15 nebo 30
+var HODINA_KONTROLY = 8; // českého času; mail z Věstníku chodí kolem 7:01
 var DNI_V_PREHLEDU = 120;
 // Sloupce listu Zakazky
 var ID = 1, STAV = 2, DATA = 3, HODNOCENI = 4, POZNAMKA = 5;
 
-/** První spuštění: založí tabulku, zapne pravidelnou kontrolu a načte maily. */
+/** První spuštění: založí tabulku, zapne denní kontrolu a načte maily. */
 function nastav() {
   tabulka_();
-  ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'synchronizuj') ScriptApp.deleteTrigger(t);
-  });
-  ScriptApp.newTrigger('synchronizuj').timeBased().everyMinutes(KONTROLA_MINUT).create();
+  zrusSpoustec_('synchronizuj');
+  ScriptApp.newTrigger('synchronizuj').timeBased().everyDays(1).atHour(HODINA_KONTROLY).nearMinute(0)
+    .inTimezone('Europe/Prague').create();
   console.log(synchronizuj());
 }
+
+function zrusSpoustec_(funkce) {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === funkce) ScriptApp.deleteTrigger(t);
+  });
+}
+
+/** Jednorázové pokračování, když se podrobnosti nestihly nebo Věstník neodpovídal. */
+function dokonci() { synchronizuj(); }
 
 function doGet() {
   return HtmlService.createTemplateFromFile('Index').evaluate()
@@ -53,7 +61,7 @@ function pridej_(list, radky) {
 /** Apostrof zajistí, že Tabulka text nikdy nevyhodnotí jako vzorec. */
 function text_(s) { return s ? "'" + s : ''; }
 
-/** Načte nové maily a doplní podrobnosti. Co nestihne, dodělá příští běh. */
+/** Načte nové maily a doplní podrobnosti. Co nestihne, dodělá za 10 minut. */
 function synchronizuj() {
   var zamek = LockService.getScriptLock();
   if (!zamek.tryLock(1000)) return 'Kontrola už běží, zkuste to za chvíli.';
@@ -61,6 +69,8 @@ function synchronizuj() {
     var konec = Date.now() + LIMIT_MS, core = Core(), t = tabulka_();
     var nove = nactiMaily_(t, core);
     var zbyva = nactiPodrobnosti_(t.getSheetByName('Zakazky'), core, konec);
+    zrusSpoustec_('dokonci');
+    if (zbyva) ScriptApp.newTrigger('dokonci').timeBased().after(10 * 60 * 1000).create();
     return 'Nových zakázek: ' + nove + (zbyva ? ', podrobnosti zbývá načíst u ' + zbyva : '');
   } finally {
     zamek.releaseLock();
