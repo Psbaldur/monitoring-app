@@ -52,6 +52,8 @@ assert.throws(() => slova('oprava = hodně'));
   const sMailem = x => aktualizuj({ slozka, heslo, textSlov: 'most = 5\nlék = vyřadit', pauza: 0, oznam: o, zdroje: [{ klic: 'gov', nazev: 'G', nove: async () => x }] });
   const zaz = (i, nazev, datum = '2026-01-05T06:00:00Z') => ({ id: 'gov-' + i, nazev, datum, stav: 'hotovo' });
   const casPuvodni = ozn.jeCas; ozn.jeCas = () => true;
+  const ixSoubor = path.join(slozka, 'index.json'), upravIx = o => fs.writeFileSync(ixSoubor, JSON.stringify({ ...JSON.parse(fs.readFileSync(ixSoubor)), ...o }));
+  upravIx({ oznameno: new Date(Date.now() - 864e5).toISOString() });
   await sMailem([zaz('a', 'Oprava <mostu>'), zaz('b', 'Nákup PC'), zaz('c', 'Most pro lék')]);
   assert.equal(posta.length, 1);
   assert(posta[0].html.includes('Oprava &lt;mostu&gt;') && !/Nákup PC|Most pro/.test(posta[0].html));
@@ -71,6 +73,16 @@ assert.throws(() => slova('oprava = hodně'));
   assert(!cas('2026-12-29T09:13:00Z', '2026-12-29T06:13:00Z', true) && cas('2026-12-30T06:13:00Z', '2026-12-29T06:13:00Z', true));
   assert.deepEqual(ozn.prijemci('a@b.cz, c@d.cz\na@b.cz'), ['a@b.cz', 'c@d.cz']);
   assert.throws(() => ozn.prijemci('nesmysl'));
+
+  // Mazání po lhůtě: zmizí obsah, zakázka se nevrátí a prázdný starý den se smaže celý
+  const stare = () => sMailem([{ ...zaz('x', 'Stará'), lhuta: '2026-01-10T10:00:00Z' }, { ...zaz('y', 'Živá', '2026-01-06T06:00:00Z'), lhuta: '2099-01-01T10:00:00Z' }]);
+  await stare();
+  upravIx({ aktualizovano: '2026-02-01T00:00:00Z' });
+  await stare();
+  const kl = JSON.parse(fs.readFileSync(ixSoubor)), kk = await Sifra.klic(heslo, kl.sul, kl.iterace);
+  const den = async d => Sifra.desifruj(kk, d + '.enc', fs.readFileSync(path.join(slozka, d + '.enc')));
+  assert.equal((await den('2026-01-06')).find(z => z.id === 'gov-y').nazev, 'Živá');
+  assert(kl.dny.includes('2026-01-05') ? (await den('2026-01-05')).find(z => z.id === 'gov-x').smazano : true);
 
   const ix = JSON.parse(fs.readFileSync(path.join(slozka, 'index.json')));
   assert(ix.dny.includes('2026-12-28')); // den podle českého času

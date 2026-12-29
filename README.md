@@ -34,7 +34,7 @@ a tři odpoledne. Stačí, když proběhne jeden; ostatní bez nových mailů ni
 ## Ranní mail
 
 Na adresy v `PRIJEMCI` chodí jednou denně nové zakázky, které odpovídají slovům v `SLOVA`, s odkazy a lhůtami.
-Odejde, jakmile dorazí ranní mail z Věstníku, nejpozději při první kontrole po 9:00. Když nic neodpovídá, neposílá se.
+Každá zakázka se pošle jen jednou, v den, kdy se objevila. Odejde, jakmile dorazí ranní mail z Věstníku, nejpozději při první kontrole po 9:00. Když nic neodpovídá, neposílá se.
 Příjemci se navzájem nevidí. Vyzkoušení: **Actions → Aktualizace zakázek → Run workflow** a zaškrtnout zkušební mail.
 
 ## Klíčová slova
@@ -58,6 +58,8 @@ Zkratky do tří znaků musí sedět přesně. Shoda v názvu nebo CPV platí dv
 - **Zakázky GOV** (`src/zakazky-gov.js`): čte přímo seznam na portálu, mail ani odběr nejsou potřeba. Bere jen neukončené zakázky.
   Seznam neobsahuje CPV ani hodnotu, výrazy `cpv:` u nich proto neplatí. Portál omezuje počet dotazů, detaily se proto nestahují.
 - Zakázka se stejným názvem a zadavatelem v obou zdrojích se ukáže jednou.
+
+Na stránce zůstávají všechny zakázky do konce lhůty, potom se samy smažou. Zakázky bez lhůty zmizí po 90 dnech.
 
 ## Bezpečnost a omezení
 

@@ -3,7 +3,7 @@ const fs = require('fs'), path = require('path');
 const Sifra = require('../web/sifra.js');
 
 const ozn = require('./oznameni');
-const DNI_ZPET = 40, ITERACE = 600000, DAVKA = 5, MAX_POKUSU = 10;
+const DNI_ZPET = 40, DNI_BEZ_LHUTY = 90, ITERACE = 600000, DAVKA = 5, MAX_POKUSU = 10;
 const denPraha = d => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' });
 
 /** Řádky "rekonstrukce = 3" nebo "lék = vyřadit"; bez hodnoty platí váha 3. */
@@ -31,7 +31,7 @@ async function aktualizuj({ slozka, heslo, textSlov, zdroje, oznam, zkusebni, pa
 
   const dny = {}, zname = new Set(), zmeneno = new Set();
   if (fs.existsSync(cesta('slova.enc'))) await cti('slova.enc'); // odhalí změněné heslo dřív, než se cokoli zapíše
-  for (const d of index.dny.slice(-DNI_ZPET)) {
+  for (const d of index.dny) {
     dny[d] = await cti(d + '.enc');
     dny[d].forEach(z => zname.add(z.id));
   }
@@ -76,9 +76,28 @@ async function aktualizuj({ slozka, heslo, textSlov, zdroje, oznam, zkusebni, pa
     if (fronta.length) await new Promise(r => setTimeout(r, pauza)); // šetříme servery zdrojů
   }
 
+  // Jednou denně smaže zakázky po lhůtě. Zůstane jen id, aby se nevrátily ze starších mailů.
+  const dnes = denPraha(new Date());
+  const denPred = n => denPraha(new Date(Date.now() - n * 864e5));
+  if (!index.aktualizovano || denPraha(new Date(index.aktualizovano)) !== dnes) {
+    for (const d of Object.keys(dny)) {
+      dny[d] = dny[d].map(z => {
+        if (z.smazano || z.stav === 'ceka' || !(z.lhuta ? new Date(z.lhuta) < Date.now() : d < denPred(DNI_BEZ_LHUTY))) return z;
+        zmeneno.add(d);
+        return { id: z.id, zdroj: z.zdroj, smazano: true };
+      });
+      if (d < denPred(DNI_ZPET) && dny[d].every(z => z.smazano)) {
+        delete dny[d]; zmeneno.delete(d);
+        index.dny = index.dny.filter(x => x !== d);
+        fs.rmSync(cesta(d + '.enc'), { force: true });
+      }
+    }
+  }
+
   let odeslano = false;
+  if (!index.oznameno) index.oznameno = new Date().toISOString(); // první běh jen načte výchozí stav, neposílá ho
   if (oznam) {
-    const vse = Object.values(dny).flat(), ted = Date.now();
+    const ted = Date.now(), vse = Object.values(dny).flat().filter(z => !z.smazano && !(z.lhuta && new Date(z.lhuta) < ted));
     const vestnikDnes = vse.some(z => z.zdroj === 'vvz' && denPraha(new Date(z.datum)) === denPraha(new Date(ted)));
     try {
       if (zkusebni) {
@@ -86,7 +105,7 @@ async function aktualizuj({ slozka, heslo, textSlov, zdroje, oznam, zkusebni, pa
         if (z) await oznam.odesli({ ...z, predmet: 'Zkouška: ' + z.predmet });
         console.log(z ? 'Zkušební mail odeslán.' : 'Zkušební mail: žádná zakázka neodpovídá slovům.');
       } else if (ozn.jeCas({ ted, posledni: index.oznameno, vestnikDnes })) {
-        const od = index.oznameno || new Date(ted - 864e5).toISOString();
+        const od = [index.oznameno, new Date(ted - 3 * 864e5).toISOString()].sort()[1]; // po delší pauze jen poslední 3 dny
         const z = ozn.sestav(vse, spolecna, oznam.web, od);
         if (z) await oznam.odesli(z);
         console.log(z ? 'Ranní mail odeslán.' : 'Ranní mail: nic nového podle slov, neposílá se.');
@@ -104,7 +123,6 @@ async function aktualizuj({ slozka, heslo, textSlov, zdroje, oznam, zkusebni, pa
   const novaSlova = JSON.stringify(stara) !== JSON.stringify(spolecna);
   if (novaSlova) await pis('slova.enc', spolecna);
   // Běhů je denně víc; ukládá se první úspěšný a pak jen ty, které něco přinesly.
-  const dnes = denPraha(new Date());
   const jinaVarovani = JSON.stringify(index.varovani || []) !== JSON.stringify(varovani);
   const zmena = odeslano || jinaVarovani || zmeneno.size > 0 || novaSlova || !index.aktualizovano || denPraha(new Date(index.aktualizovano)) !== dnes;
   index.dny = [...new Set([...index.dny, ...zmeneno])].sort();

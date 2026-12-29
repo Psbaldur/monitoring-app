@@ -13,12 +13,11 @@ function day(s) { return s ? new Date(s).toLocaleDateString('cs-CZ') : ''; }
 function rescore() { S.zakazky.forEach(function (z) { z.r = core.score(z, S.slova); }); limit = 50; draw(); }
 
 function visible() {
-  var q = $('q').value.trim(), now = Date.now(), so = $('sort').value;
+  var q = $('q').value.trim(), so = $('sort').value;
   var l = S.zakazky.filter(function (z) {
     if (tab === 'vyr' ? !z.r.vyrazeno : tab !== 'vse' && (z.r.vyrazeno && tab === 'nove' || (z.hodnoceni || 'nove') !== tab)) return false;
     if (tab === 'nove' && $('only').checked && S.slova.some(function (k) { return k.vaha; }) && !z.r.body) return false;
     if ($('zdroj').value && z.zdroje.indexOf($('zdroj').value) < 0) return false;
-    if ($('open').checked && !(z.lhuta && new Date(z.lhuta) > now)) return false;
     return !q || core.contains(core.index([z.nazev, z.zadavatel, z.popis].join(' ')), q.split(/\s+/).map(function (w) { return w.replace(/\*?$/, '*'); }).join(' '));
   });
   var by = {
@@ -79,8 +78,8 @@ async function otevri(klic, index) {
   var cti = async function (n) { return Sifra.desifruj(klic, n, await (await soubor(n)).arrayBuffer()); };
   S.spolecna = await cti('slova.enc');
   var hod = precti('hodnoceni') || {};
-  var dny = await Promise.all(index.dny.slice(-90).map(function (d) { return cti(d + '.enc'); }));
-  S.zakazky = core.sluc([].concat.apply([], dny), hod);
+  var dny = await Promise.all(index.dny.map(function (d) { return cti(d + '.enc'); }));
+  S.zakazky = core.sluc([].concat.apply([], dny).filter(function (z) { return !z.smazano && !(z.lhuta && new Date(z.lhuta) < Date.now()); }), hod);
   S.zakazky.forEach(function (z) { var h = hod[z.id] || {}; z.hodnoceni = h.h || ''; z.poznamka = h.p || ''; });
   $('varovani').hidden = !(index.varovani || []).length;
   $('varovani').textContent = 'Při poslední kontrole se nepodařilo načíst: ' + (index.varovani || []).join(', ') + '. Zkusí se to znovu.';
@@ -113,7 +112,7 @@ $('kf').onsubmit = function (e) {
   S.slova.push({ vyraz: v, vaha: +$('kw').value }); $('kv').value = ''; keep();
 };
 $('more').onclick = function () { limit += 50; draw(); };
-['q', 'sort', 'zdroj', 'only', 'open'].forEach(function (i) { $(i).addEventListener('input', function () { limit = 50; draw(); }); });
+['q', 'sort', 'zdroj', 'only'].forEach(function (i) { $(i).addEventListener('input', function () { limit = 50; draw(); }); });
 (async function () {
   var k = precti('klic');
   if (!k) return zamek();
