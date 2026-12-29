@@ -95,7 +95,8 @@ async function aktualizuj({ slozka, heslo, textSlov, zdroje, oznam, zkusebni, pa
   }
 
   let odeslano = false;
-  if (!index.oznameno) index.oznameno = new Date().toISOString(); // první běh jen načte výchozí stav, neposílá ho
+  const vychozi = !index.oznameno;
+  if (vychozi) index.oznameno = new Date().toISOString(); // první běh jen načte výchozí stav, neposílá ho
   if (oznam) {
     const ted = Date.now(), vse = Object.values(dny).flat().filter(z => !z.smazano && !(z.lhuta && new Date(z.lhuta) < ted));
     const vestnikDnes = vse.some(z => z.zdroj === 'vvz' && denPraha(new Date(z.datum)) === denPraha(new Date(ted)));
@@ -124,7 +125,7 @@ async function aktualizuj({ slozka, heslo, textSlov, zdroje, oznam, zkusebni, pa
   if (novaSlova) await pis('slova.enc', spolecna);
   // Běhů je denně víc; ukládá se první úspěšný a pak jen ty, které něco přinesly.
   const jinaVarovani = JSON.stringify(index.varovani || []) !== JSON.stringify(varovani);
-  const zmena = odeslano || jinaVarovani || zmeneno.size > 0 || novaSlova || !index.aktualizovano || denPraha(new Date(index.aktualizovano)) !== dnes;
+  const zmena = odeslano || vychozi || jinaVarovani || zmeneno.size > 0 || novaSlova || !index.aktualizovano || denPraha(new Date(index.aktualizovano)) !== dnes;
   index.dny = [...new Set([...index.dny, ...zmeneno])].sort();
   index.varovani = varovani;
   if (zmena) index.aktualizovano = new Date().toISOString();
