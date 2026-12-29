@@ -1,9 +1,7 @@
 // Načte nové maily, doplní podrobnosti a uloží zašifrovaná data do web/data (jeden soubor na den).
 const fs = require('fs'), path = require('path');
 const Sifra = require('../web/sifra.js');
-const core = require('../web/core.js').Core();
 
-const VESTNIK = 'vvz@nipez.cz';
 const DNI = 30, ITERACE = 600000, DAVKA = 5, MAX_POKUSU = 10;
 const denPraha = d => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' });
 
@@ -17,7 +15,7 @@ function slova(text) {
   });
 }
 
-async function aktualizuj({ slozka, heslo, textSlov, preposlal, nactiMaily, stahni, pauza = 1000 }) {
+async function aktualizuj({ slozka, heslo, textSlov, preposlal, nactiMaily, zdroje = require('./zdroje'), pauza = 1000 }) {
   if (!heslo || heslo.trim().length < 16) throw new Error('HESLO musí mít aspoň 16 znaků, nejlépe 5 náhodných slov.');
   const spolecna = slova(textSlov);
   fs.mkdirSync(slozka, { recursive: true });
@@ -38,16 +36,17 @@ async function aktualizuj({ slozka, heslo, textSlov, preposlal, nactiMaily, stah
   }
 
   // Ručně přeposlané maily se berou jen do chvíle, než se uloží první zakázky.
-  const odesilatele = [VESTNIK];
+  const odesilatele = zdroje.map(z => z.od);
   if (preposlal && preposlal.trim() && !index.dny.length) odesilatele.push(preposlal.trim());
 
   let nove = 0;
   for (const m of await nactiMaily(DNI, odesilatele)) {
     const d = denPraha(m.datum);
-    for (const z of core.parseMail(m.html)) {
+    const vlastni = zdroje.filter(z => z.od === m.od);
+    for (const zdroj of vlastni.length ? vlastni : zdroje) for (const z of zdroj.zMailu(m.html)) {
       if (zname.has(z.id)) continue;
       zname.add(z.id);
-      (dny[d] = dny[d] || []).push({ id: z.id, zdroj: 'vvz', nazev: z.nazev, datum: m.datum.toISOString(), stav: 'ceka' });
+      (dny[d] = dny[d] || []).push({ ...z, zdroj: zdroj.klic, datum: m.datum.toISOString(), stav: 'ceka' });
       zmeneno.add(d); nove++;
     }
   }
@@ -58,7 +57,8 @@ async function aktualizuj({ slozka, heslo, textSlov, preposlal, nactiMaily, stah
     const ok = await Promise.all(davka.map(async ([d, z]) => {
       zmeneno.add(d);
       try {
-        Object.assign(z, core.extract(...await stahni(z.id)), { stav: 'hotovo' });
+        const zdroj = zdroje.find(x => x.klic === z.zdroj);
+        Object.assign(z, await zdroj.podrobnosti(z), { stav: 'hotovo' });
         delete z.pokusy;
         return true;
       } catch (e) {
@@ -68,18 +68,23 @@ async function aktualizuj({ slozka, heslo, textSlov, preposlal, nactiMaily, stah
         return false;
       }
     }));
-    if (!ok.some(Boolean)) { console.warn('Věstník neodpovídá, zbytek doplní další běh.'); break; }
-    if (fronta.length) await new Promise(r => setTimeout(r, pauza)); // šetříme server Věstníku
+    if (!ok.some(Boolean)) { console.warn('Zdroj neodpovídá, zbytek doplní další běh.'); break; }
+    if (fronta.length) await new Promise(r => setTimeout(r, pauza)); // šetříme servery zdrojů
   }
 
   for (const d of zmeneno) await pis(d + '.enc', dny[d]);
-  await pis('slova.enc', spolecna);
+  const stara = fs.existsSync(cesta('slova.enc')) ? await cti('slova.enc') : null;
+  const novaSlova = JSON.stringify(stara) !== JSON.stringify(spolecna);
+  if (novaSlova) await pis('slova.enc', spolecna);
+  // Běhů je denně víc; ukládá se první úspěšný a pak jen ty, které něco přinesly.
+  const dnes = denPraha(new Date());
+  const zmena = zmeneno.size > 0 || novaSlova || !index.aktualizovano || denPraha(new Date(index.aktualizovano)) !== dnes;
   index.dny = [...new Set([...index.dny, ...zmeneno])].sort();
-  index.aktualizovano = new Date().toISOString();
-  fs.writeFileSync(soubor, JSON.stringify(index, null, 1) + '\n');
+  if (zmena) index.aktualizovano = new Date().toISOString();
+  if (zmena) fs.writeFileSync(soubor, JSON.stringify(index, null, 1) + '\n');
   const ceka = Object.values(dny).flat().filter(z => z.stav === 'ceka').length;
-  console.log(`Nových zakázek: ${nove}, bez podrobností zbývá: ${ceka}`);
-  return { nove, ceka };
+  console.log(`Nových zakázek: ${nove}, bez podrobností zbývá: ${ceka}${zmena ? '' : ', beze změny'}`);
+  return { nove, ceka, zmena };
 }
 
 module.exports = { aktualizuj, slova };
@@ -88,7 +93,8 @@ if (require.main === module) {
   const { GMAIL_ADRESA, GMAIL_HESLO, HESLO, SLOVA, PREPOSLAL } = process.env;
   aktualizuj({
     slozka: path.join(__dirname, '../web/data'), heslo: HESLO, textSlov: SLOVA, preposlal: PREPOSLAL,
-    nactiMaily: (dni, od) => require('./gmail').nactiMaily(GMAIL_ADRESA, GMAIL_HESLO, dni, od),
-    stahni: require('./vestnik').stahni
+    nactiMaily: (dni, od) => require('./gmail').nactiMaily(GMAIL_ADRESA, GMAIL_HESLO, dni, od)
+  }).then(r => {
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `zmena=${r.zmena || process.env.GITHUB_EVENT_NAME !== 'schedule'}\n`);
   }).catch(e => { console.error('::error::' + (e.authenticationFailed ? 'Gmail odmítl přihlášení. Zkontrolujte GMAIL_ADRESA a GMAIL_HESLO (heslo aplikace).' : e.message)); process.exit(1); });
 }

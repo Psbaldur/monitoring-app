@@ -26,13 +26,13 @@ assert.throws(() => slova('oprava = hodně'));
   let stazeno = 0, vypadek = true;
   const beh = (h = heslo) => aktualizuj({
     slozka, heslo: h, textSlov: 'most = 5', preposlal: ' ja@example.com ', pauza: 0,
-    nactiMaily: async (dni, od) => hledano.push(od.join()) && [{ datum: new Date('2026-12-27T23:30:00Z'), html: link(id) + link(id2).replace('<a ', '<a target="_blank" ') }],
-    stahni: async i => { if (vypadek && i === id2) throw new Error('HTTP 503'); stazeno++; return [{ data: { nazevZakazky: 'A & B', zadavatele: [{ nazev: 'Město' }] } }, [{ data: { 'BT-24-Lot': 'Popis' } }]]; }
+    nactiMaily: async (dni, od) => hledano.push(od.join()) && [{ od: 'vvz@nipez.cz', datum: new Date('2026-12-27T23:30:00Z'), html: link(id) + link(id2).replace('<a ', '<a target="_blank" ') }],
+    zdroje: [{ klic: 'vvz', od: 'vvz@nipez.cz', zMailu: c.parseMail, podrobnosti: async z => { if (vypadek && z.id === id2) throw new Error('HTTP 503'); stazeno++; return c.extract({ data: { nazevZakazky: 'A & B', zadavatele: [{ nazev: 'Město' }] } }, [{ data: { 'BT-24-Lot': 'Popis' } }]); } }]
   });
-  assert.deepEqual(await beh(), { nove: 2, ceka: 1 });
+  assert.deepEqual(await beh(), { nove: 2, ceka: 1, zmena: true });
   vypadek = false;
-  assert.deepEqual(await beh(), { nove: 0, ceka: 0 });
-  await beh();
+  assert.deepEqual(await beh(), { nove: 0, ceka: 0, zmena: true });
+  assert.deepEqual(await beh(), { nove: 0, ceka: 0, zmena: false });
   assert.deepEqual(hledano, ['vvz@nipez.cz,ja@example.com', 'vvz@nipez.cz', 'vvz@nipez.cz']);
   assert.equal(stazeno, 2, 'hotové zakázky se nestahují znovu');
   const ix = JSON.parse(fs.readFileSync(path.join(slozka, 'index.json')));

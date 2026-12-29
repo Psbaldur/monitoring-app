@@ -27,7 +27,8 @@ zašifrované na GitHub Pages. Stránka se otevře jen s heslem, dešifruje se a
 6. **První spuštění.** **Actions → Aktualizace zakázek → Run workflow**. Načte posledních 30 dní, může trvat přes 10 minut.
    Adresa stránky se objeví u doběhlé úlohy.
 
-Dál běží sama každý den kolem 7:50 českého času a pro jistotu ještě jednou o hodinu vedle (podle letního času). GitHub může start opozdit.
+Dál běží sama každý den. GitHub plánované běhy zpožďuje a občas vynechá, proto jich je ráno deset (každou půlhodinu)
+a tři odpoledne. Stačí, když proběhne jeden; ostatní bez nových mailů nic neukládají.
 
 ## Klíčová slova
 
