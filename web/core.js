@@ -117,7 +117,7 @@ function Core() {
     };
   }
 
-  return { extract: extract, parseMail: parseMail, contains: contains, index: index, stem: stem, score: score };
+  return { extract: extract, norm: norm, parseMail: parseMail, contains: contains, index: index, stem: stem, score: score };
 }
 
 if (typeof module !== 'undefined') module.exports = { Core: Core };

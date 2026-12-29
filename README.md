@@ -1,6 +1,6 @@
 # Hlídač zakázek
 
-Každé ráno přečte mail z Věstníku veřejných zakázek, stáhne podrobnosti zakázek a zveřejní je
+Každý den přečte mail z Věstníku veřejných zakázek a veřejný seznam na zakazky.gov.cz a zakázky zveřejní
 zašifrované na GitHub Pages. Stránka se otevře jen s heslem, dešifruje se až v prohlížeči.
 
 ![Náhled](docs/nahled.png)
@@ -45,6 +45,13 @@ Kdokoli si je na stránce může upravit, ale jen ve svém prohlížeči. Tlač�
 pro vložení do `SLOVA`; projeví se po další aktualizaci. Skloňování se řeší samo, `elektro*` najde vše, co tak začíná.
 Zkratky do tří znaků musí sedět přesně. Shoda v názvu nebo CPV platí dvojnásob.
 
+## Zdroje
+
+- **Věstník** (`src/vestnik.js`): z mailu vezme odkazy a stáhne podrobnosti včetně CPV a hodnoty.
+- **Zakázky GOV** (`src/zakazky-gov.js`): čte přímo seznam na portálu, mail ani odběr nejsou potřeba. Bere jen neukončené zakázky.
+  Seznam neobsahuje CPV ani hodnotu, výrazy `cpv:` u nich proto neplatí. Portál omezuje počet dotazů, detaily se proto nestahují.
+- Zakázka se stejným názvem a zadavatelem v obou zdrojích se ukáže jednou.
+
 ## Bezpečnost a omezení
 
 - Zašifrovaná data si může kdokoli stáhnout a heslo zkoušet hádat, proto musí být dlouhé.
@@ -57,5 +64,5 @@ Zkratky do tří znaků musí sedět přesně. Shoda v názvu nebo CPV platí dv
 
 ## Vývoj
 
-`npm ci && npm test`. Zdroj dat je v `src/vestnik.js`, další zdroje (například média) lze přidat vedle něj.
+`npm ci && npm test`. Zdroje jsou zapsané v `src/zdroje.js`, další (například média) lze přidat tam.
 Starší varianta pro Google Apps Script je v historii, commit `d9c7df6`.

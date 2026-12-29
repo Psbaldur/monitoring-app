@@ -1,5 +1,6 @@
 var $ = function (i) { return document.getElementById(i); };
 var core = Core(), S = { zakazky: [], slova: [], spolecna: [] }, tab = 'nove', limit = 50;
+var ZDROJE = { vvz: 'Věstník', gov: 'Zakázky GOV' };
 var TABS = { nove: 'Nehodnocené', ano: 'Zajímavé', ne: 'Nezajímavé', vyr: 'Vyřazené slovem', vse: 'Vše' };
 
 function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -16,6 +17,7 @@ function visible() {
   var l = S.zakazky.filter(function (z) {
     if (tab === 'vyr' ? !z.r.vyrazeno : tab !== 'vse' && (z.r.vyrazeno && tab === 'nove' || (z.hodnoceni || 'nove') !== tab)) return false;
     if (tab === 'nove' && $('only').checked && S.slova.some(function (k) { return k.vaha; }) && !z.r.body) return false;
+    if ($('zdroj').value && z.zdroje.indexOf($('zdroj').value) < 0) return false;
     if ($('open').checked && !(z.lhuta && new Date(z.lhuta) > now)) return false;
     return !q || core.contains(core.index([z.nazev, z.zadavatel, z.popis].join(' ')), q.split(/\s+/).map(function (w) { return w.replace(/\*?$/, '*'); }).join(' '));
   });
@@ -30,9 +32,9 @@ function visible() {
 function card(z) {
   var a = el('article'), b = el('div'), h = el('h3'), l = el('a', '', z.nazev);
   a.appendChild(el('div', 'sc' + (z.r.body ? '' : ' z'), z.r.body));
-  l.href = 'https://vvz.nipez.cz/vyhledat-formular/' + z.id; l.target = '_blank'; l.rel = 'noopener';
+  l.href = z.url || 'https://vvz.nipez.cz/vyhledat-formular/' + z.id; l.target = '_blank'; l.rel = 'noopener';
   h.appendChild(l); b.appendChild(h);
-  b.appendChild(el('div', 'mut', [z.zadavatel, z.druh, z.hodnota && Number(z.hodnota).toLocaleString('cs-CZ') + ' ' + (z.mena || ''), z.cpv && z.cpv.length && 'CPV ' + z.cpv.join(', ')].filter(Boolean).join(' · ')));
+  b.appendChild(el('div', 'mut', [z.zdroje.map(function (k) { return ZDROJE[k] || k; }).join(' + '), z.zadavatel, z.druh, z.hodnota && Number(z.hodnota).toLocaleString('cs-CZ') + ' ' + (z.mena || ''), z.cpv && z.cpv.length && 'CPV ' + z.cpv.join(', ')].filter(Boolean).join(' · ')));
   if (z.lhuta) { var d = (new Date(z.lhuta) - Date.now()) / 864e5; b.appendChild(el('div', d > 0 && d < 7 ? 'soon' : 'mut', (d > 0 ? 'Lhůta do ' : 'Lhůta vypršela ') + day(z.lhuta))); }
   if (z.stav === 'ceka') b.appendChild(el('div', 'mut', 'Podrobnosti se ještě načítají, hodnotí se jen název.'));
   if (z.stav === 'chyba') b.appendChild(el('div', 'mut', 'Podrobnosti se nepodařilo načíst, hodnotí se jen název.'));
@@ -61,7 +63,7 @@ function draw() {
   $('spol').hidden = !precti('slova'); $('kopir').hidden = !S.slova.length;
   var l = visible(), f = document.createDocumentFragment();
   l.slice(0, limit).forEach(function (z) { f.appendChild(card(z)); });
-  if (!l.length) f.appendChild(el('section', '', S.zakazky.length ? 'Žádná zakázka neodpovídá filtru.' : 'Zatím žádné zakázky. Objeví se po prvním mailu z Věstníku.'));
+  if (!l.length) f.appendChild(el('section', '', S.zakazky.length ? 'Žádná zakázka neodpovídá filtru.' : 'Zatím žádné zakázky. Objeví se po první aktualizaci.'));
   $('list').textContent = ''; $('list').appendChild(f);
   $('cnt').textContent = 'Zobrazeno ' + Math.min(limit, l.length) + ' z ' + S.zakazky.length + ' zakázek';
   $('more').hidden = l.length <= limit;
@@ -73,13 +75,27 @@ async function soubor(n) {
   if (!r.ok) throw new Error(n === 'index.json' && r.status === 404 ? 'Data ještě nebyla vytvořena.' : 'Soubor ' + n + ' nejde načíst (' + r.status + ').');
   return r;
 }
+/** Zakázku z obou zdrojů ukáže jednou, podle Věstníku, který má i CPV a hodnotu. */
+function sluc(vse, hod) {
+  function klic(z) { return core.norm(z.nazev).replace(/[^a-z0-9]+/g, ' ').trim() + '|' + core.norm(z.zadavatel).replace(/[^a-z0-9]+/g, ' ').trim(); }
+  var vvz = {};
+  vse.forEach(function (z) { z.zdroje = [z.zdroj]; if (z.zdroj === 'vvz') (vvz[klic(z)] = vvz[klic(z)] || []).push(z); });
+  return vse.filter(function (z) {
+    var v = z.zdroj === 'gov' && vvz[klic(z)];
+    if (!v) return true;
+    v.forEach(function (x) { x.zdroje = ['vvz', 'gov']; if (hod[z.id] && !hod[x.id]) hod[x.id] = hod[z.id]; });
+    return false;
+  });
+}
 async function otevri(klic, index) {
   var cti = async function (n) { return Sifra.desifruj(klic, n, await (await soubor(n)).arrayBuffer()); };
   S.spolecna = await cti('slova.enc');
   var hod = precti('hodnoceni') || {};
   var dny = await Promise.all(index.dny.slice(-90).map(function (d) { return cti(d + '.enc'); }));
-  S.zakazky = [].concat.apply([], dny);
+  S.zakazky = sluc([].concat.apply([], dny), hod);
   S.zakazky.forEach(function (z) { var h = hod[z.id] || {}; z.hodnoceni = h.h || ''; z.poznamka = h.p || ''; });
+  $('varovani').hidden = !(index.varovani || []).length;
+  $('varovani').textContent = 'Při poslední kontrole se nepodařilo načíst: ' + (index.varovani || []).join(', ') + '. Zkusí se to znovu.';
   S.slova = precti('slova') || S.spolecna.slice();
   $('zamek').hidden = true; $('app').hidden = false;
   say('Aktualizováno ' + new Date(index.aktualizovano).toLocaleString('cs-CZ', { dateStyle: 'short', timeStyle: 'short' }));
@@ -109,7 +125,7 @@ $('kf').onsubmit = function (e) {
   S.slova.push({ vyraz: v, vaha: +$('kw').value }); $('kv').value = ''; keep();
 };
 $('more').onclick = function () { limit += 50; draw(); };
-['q', 'sort', 'only', 'open'].forEach(function (i) { $(i).addEventListener('input', function () { limit = 50; draw(); }); });
+['q', 'sort', 'zdroj', 'only', 'open'].forEach(function (i) { $(i).addEventListener('input', function () { limit = 50; draw(); }); });
 (async function () {
   var k = precti('klic');
   if (!k) return zamek();

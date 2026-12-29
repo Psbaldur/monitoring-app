@@ -23,3 +23,10 @@ jobs:
             if (!z.popis || !z.cpv.length) throw new Error('Věstník změnil formát dat');
             console.log(z.zadavatel, z.cpv);
           })"
+      - name: Zakázky GOV odpovídají
+        run: |
+          node -e "
+          require('./src/zakazky-gov').nove(new Set(), { stranek: 1 }).then(l => {
+            if (!l.length || !l[0].nazev || !l[0].zadavatel) throw new Error('Portál změnil formát dat');
+            console.log(l.length, l[0].nazev);
+          })"
