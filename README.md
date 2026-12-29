@@ -19,6 +19,7 @@ zašifrované na GitHub Pages. Stránka se otevře jen s heslem, dešifruje se a
    | `GMAIL_HESLO` | heslo aplikace z kroku 2 |
    | `HESLO` | heslo ke stránce, aspoň 16 znaků, nejlépe 5 náhodných slov |
    | `PREPOSLAL` | nepovinné: adresa, ze které jste maily ručně přeposlali; platí jen do uložení prvních zakázek, pak ji můžete smazat |
+   | `PRIJEMCI` | nepovinné: adresy pro ranní mail, oddělené čárkou nebo řádkem |
    | `SLOVA` | nepovinné: společná klíčová slova, viz níže |
 
 4. **Viditelnost.** GitHub Pages ze soukromého repozitáře vyžadují placený tarif. V tarifu zdarma ho změňte na veřejný
@@ -29,6 +30,12 @@ zašifrované na GitHub Pages. Stránka se otevře jen s heslem, dešifruje se a
 
 Dál běží sama každý den. GitHub plánované běhy zpožďuje a občas vynechá, proto jich je ráno deset (každou půlhodinu)
 a tři odpoledne. Stačí, když proběhne jeden; ostatní bez nových mailů nic neukládají.
+
+## Ranní mail
+
+Na adresy v `PRIJEMCI` chodí jednou denně nové zakázky, které odpovídají slovům v `SLOVA`, s odkazy a lhůtami.
+Odejde, jakmile dorazí ranní mail z Věstníku, nejpozději při první kontrole po 9:00. Když nic neodpovídá, neposílá se.
+Příjemci se navzájem nevidí. Vyzkoušení: **Actions → Aktualizace zakázek → Run workflow** a zaškrtnout zkušební mail.
 
 ## Klíčová slova
 

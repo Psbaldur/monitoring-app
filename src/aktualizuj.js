@@ -2,6 +2,7 @@
 const fs = require('fs'), path = require('path');
 const Sifra = require('../web/sifra.js');
 
+const ozn = require('./oznameni');
 const DNI_ZPET = 40, ITERACE = 600000, DAVKA = 5, MAX_POKUSU = 10;
 const denPraha = d => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' });
 
@@ -15,7 +16,7 @@ function slova(text) {
   });
 }
 
-async function aktualizuj({ slozka, heslo, textSlov, zdroje, pauza = 1000 }) {
+async function aktualizuj({ slozka, heslo, textSlov, zdroje, oznam, zkusebni, pauza = 1000 }) {
   if (!heslo || heslo.trim().length < 16) throw new Error('HESLO musí mít aspoň 16 znaků, nejlépe 5 náhodných slov.');
   const spolecna = slova(textSlov);
   fs.mkdirSync(slozka, { recursive: true });
@@ -43,7 +44,7 @@ async function aktualizuj({ slozka, heslo, textSlov, zdroje, pauza = 1000 }) {
         if (zname.has(z.id)) continue;
         zname.add(z.id);
         const d = denPraha(new Date(z.datum));
-        (dny[d] = dny[d] || []).push({ ...z, zdroj: zdroj.klic });
+        (dny[d] = dny[d] || []).push({ ...z, zdroj: zdroj.klic, pridano: new Date().toISOString() });
         zmeneno.add(d); nove++;
       }
     } catch (e) { // výpadek jednoho zdroje nesmí zastavit ostatní
@@ -75,6 +76,29 @@ async function aktualizuj({ slozka, heslo, textSlov, zdroje, pauza = 1000 }) {
     if (fronta.length) await new Promise(r => setTimeout(r, pauza)); // šetříme servery zdrojů
   }
 
+  let odeslano = false;
+  if (oznam) {
+    const vse = Object.values(dny).flat(), ted = Date.now();
+    const vestnikDnes = vse.some(z => z.zdroj === 'vvz' && denPraha(new Date(z.datum)) === denPraha(new Date(ted)));
+    try {
+      if (zkusebni) {
+        const z = ozn.sestav(vse, spolecna, oznam.web);
+        if (z) await oznam.odesli({ ...z, predmet: 'Zkouška: ' + z.predmet });
+        console.log(z ? 'Zkušební mail odeslán.' : 'Zkušební mail: žádná zakázka neodpovídá slovům.');
+      } else if (ozn.jeCas({ ted, posledni: index.oznameno, vestnikDnes })) {
+        const od = index.oznameno || new Date(ted - 864e5).toISOString();
+        const z = ozn.sestav(vse, spolecna, oznam.web, od);
+        if (z) await oznam.odesli(z);
+        console.log(z ? 'Ranní mail odeslán.' : 'Ranní mail: nic nového podle slov, neposílá se.');
+        index.oznameno = new Date(ted).toISOString();
+        odeslano = true;
+      }
+    } catch (e) {
+      console.log('::warning::Rozesílání: ' + e.message);
+      varovani.push('odeslání ranního mailu');
+    }
+  }
+
   for (const d of zmeneno) await pis(d + '.enc', dny[d]);
   const stara = fs.existsSync(cesta('slova.enc')) ? await cti('slova.enc') : null;
   const novaSlova = JSON.stringify(stara) !== JSON.stringify(spolecna);
@@ -82,7 +106,7 @@ async function aktualizuj({ slozka, heslo, textSlov, zdroje, pauza = 1000 }) {
   // Běhů je denně víc; ukládá se první úspěšný a pak jen ty, které něco přinesly.
   const dnes = denPraha(new Date());
   const jinaVarovani = JSON.stringify(index.varovani || []) !== JSON.stringify(varovani);
-  const zmena = jinaVarovani || zmeneno.size > 0 || novaSlova || !index.aktualizovano || denPraha(new Date(index.aktualizovano)) !== dnes;
+  const zmena = odeslano || jinaVarovani || zmeneno.size > 0 || novaSlova || !index.aktualizovano || denPraha(new Date(index.aktualizovano)) !== dnes;
   index.dny = [...new Set([...index.dny, ...zmeneno])].sort();
   index.varovani = varovani;
   if (zmena) index.aktualizovano = new Date().toISOString();
@@ -95,10 +119,17 @@ async function aktualizuj({ slozka, heslo, textSlov, zdroje, pauza = 1000 }) {
 module.exports = { aktualizuj, slova };
 
 if (require.main === module) {
-  const { HESLO, SLOVA } = process.env;
-  aktualizuj({
-    slozka: path.join(__dirname, '../web/data'), heslo: HESLO, textSlov: SLOVA, zdroje: require('./zdroje')(process.env)
-  }).then(r => {
+  const { HESLO, SLOVA, GMAIL_ADRESA: user, GMAIL_HESLO: pass, PRIJEMCI, ZKUSEBNI, GITHUB_REPOSITORY = '/' } = process.env;
+  const hlavni = async () => {
+    const [vlastnik, repo] = GITHUB_REPOSITORY.split('/'), web = `https://${vlastnik.toLowerCase()}.github.io/${repo}/`;
+    const komu = ozn.prijemci(PRIJEMCI);
+    if (ZKUSEBNI === 'true' && !komu.length) throw new Error('Chybí PRIJEMCI v Secrets.');
+    return aktualizuj({
+      slozka: path.join(__dirname, '../web/data'), heslo: HESLO, textSlov: SLOVA, zdroje: require('./zdroje')(process.env),
+      oznam: komu.length ? { web, odesli: zprava => ozn.odesli({ user, pass, komu, zprava }) } : null, zkusebni: ZKUSEBNI === 'true'
+    });
+  };
+  hlavni().then(r => {
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `zmena=${r.zmena || process.env.GITHUB_EVENT_NAME !== 'schedule'}\n`);
   }).catch(e => { console.error('::error::' + e.message); process.exit(1); });
 }

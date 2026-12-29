@@ -75,24 +75,12 @@ async function soubor(n) {
   if (!r.ok) throw new Error(n === 'index.json' && r.status === 404 ? 'Data ještě nebyla vytvořena.' : 'Soubor ' + n + ' nejde načíst (' + r.status + ').');
   return r;
 }
-/** Zakázku z obou zdrojů ukáže jednou, podle Věstníku, který má i CPV a hodnotu. */
-function sluc(vse, hod) {
-  function klic(z) { return core.norm(z.nazev).replace(/[^a-z0-9]+/g, ' ').trim() + '|' + core.norm(z.zadavatel).replace(/[^a-z0-9]+/g, ' ').trim(); }
-  var vvz = {};
-  vse.forEach(function (z) { z.zdroje = [z.zdroj]; if (z.zdroj === 'vvz') (vvz[klic(z)] = vvz[klic(z)] || []).push(z); });
-  return vse.filter(function (z) {
-    var v = z.zdroj === 'gov' && vvz[klic(z)];
-    if (!v) return true;
-    v.forEach(function (x) { x.zdroje = ['vvz', 'gov']; if (hod[z.id] && !hod[x.id]) hod[x.id] = hod[z.id]; });
-    return false;
-  });
-}
 async function otevri(klic, index) {
   var cti = async function (n) { return Sifra.desifruj(klic, n, await (await soubor(n)).arrayBuffer()); };
   S.spolecna = await cti('slova.enc');
   var hod = precti('hodnoceni') || {};
   var dny = await Promise.all(index.dny.slice(-90).map(function (d) { return cti(d + '.enc'); }));
-  S.zakazky = sluc([].concat.apply([], dny), hod);
+  S.zakazky = core.sluc([].concat.apply([], dny), hod);
   S.zakazky.forEach(function (z) { var h = hod[z.id] || {}; z.hodnoceni = h.h || ''; z.poznamka = h.p || ''; });
   $('varovani').hidden = !(index.varovani || []).length;
   $('varovani').textContent = 'Při poslední kontrole se nepodařilo načíst: ' + (index.varovani || []).join(', ') + '. Zkusí se to znovu.';

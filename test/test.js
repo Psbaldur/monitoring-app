@@ -1,6 +1,6 @@
 // npm test
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path');
-const c = require('../web/core.js').Core(), Sifra = require('../web/sifra.js'), { aktualizuj, slova } = require('../src/aktualizuj.js'), gov = require('../src/zakazky-gov.js');
+const c = require('../web/core.js').Core(), Sifra = require('../web/sifra.js'), { aktualizuj, slova } = require('../src/aktualizuj.js'), gov = require('../src/zakazky-gov.js'), ozn = require('../src/oznameni.js');
 const has = (t, k) => c.contains(c.index(t), k);
 for (const f of ['opravy', 'opravu', 'oprav', 'opravách', 'opravami', 'OPRAVA']) assert(has('x ' + f + ' y', 'oprava'), f);
 for (const f of ['stavebních', 'stavebního', 'stavebním']) assert(has(f + ' práce', 'stavební práce'), f);
@@ -47,8 +47,33 @@ assert.throws(() => slova('oprava = hodně'));
   assert.deepEqual(g.map(z => z.id), ['gov-R1', 'gov-R4']);
   assert.equal(g[0].url, 'https://zakazky.gov.cz/verejne-zakazky/detail-zakazky-dns/R1');
   assert.deepEqual(dotazy, ['', 't2', 't3', 't5']);
+  // Ranní mail
+  const posta = [], o = { web: 'https://web/', odesli: async z => { posta.push(z); } };
+  const sMailem = x => aktualizuj({ slozka, heslo, textSlov: 'most = 5\nlék = vyřadit', pauza: 0, oznam: o, zdroje: [{ klic: 'gov', nazev: 'G', nove: async () => x }] });
+  const zaz = (i, nazev, datum = '2026-01-05T06:00:00Z') => ({ id: 'gov-' + i, nazev, datum, stav: 'hotovo' });
+  const casPuvodni = ozn.jeCas; ozn.jeCas = () => true;
+  await sMailem([zaz('a', 'Oprava <mostu>'), zaz('b', 'Nákup PC'), zaz('c', 'Most pro lék')]);
+  assert.equal(posta.length, 1);
+  assert(posta[0].html.includes('Oprava &lt;mostu&gt;') && !/Nákup PC|Most pro/.test(posta[0].html));
+  await sMailem([]);
+  assert.equal(posta.length, 1, 'stejná zakázka se neposílá dvakrát');
+  o.odesli = async () => { throw new Error('výpadek'); };
+  await sMailem([zaz('d', 'Nový most')]);
+  o.odesli = async z => { posta.push(z); };
+  await sMailem([]);
+  assert(posta.length === 2 && posta[1].html.includes('Nový most'), 'po výpadku se pošle v dalším běhu');
+  const dvojice = [{ ...zaz('e', 'Most E'), zdroj: 'gov', pridano: '2026-01-05' }, { ...zaz('f', 'Most E'), zdroj: 'vvz', pridano: '2026-01-06' }];
+  assert.equal(ozn.sestav(dvojice, [], '', '2026-01-05T12'), null, 'už poslaná zakázka z druhého zdroje se neposílá znovu');
+  assert(ozn.sestav(dvojice, [], '', '2026-01-04').predmet.includes(': 1 '));
+  ozn.jeCas = casPuvodni;
+  const cas = (t, posledni, vestnikDnes) => ozn.jeCas({ ted: Date.parse(t), posledni, vestnikDnes });
+  assert(!cas('2026-12-29T05:13:00Z', null, false) && cas('2026-12-29T06:13:00Z', null, true) && cas('2026-12-29T08:13:00Z', null, false));
+  assert(!cas('2026-12-29T09:13:00Z', '2026-12-29T06:13:00Z', true) && cas('2026-12-30T06:13:00Z', '2026-12-29T06:13:00Z', true));
+  assert.deepEqual(ozn.prijemci('a@b.cz, c@d.cz\na@b.cz'), ['a@b.cz', 'c@d.cz']);
+  assert.throws(() => ozn.prijemci('nesmysl'));
+
   const ix = JSON.parse(fs.readFileSync(path.join(slozka, 'index.json')));
-  assert.deepEqual(ix.dny, ['2026-12-28']); // den podle českého času
+  assert(ix.dny.includes('2026-12-28')); // den podle českého času
   const obsah = fs.readFileSync(path.join(slozka, '2026-12-28.enc'));
   const k = await Sifra.klic(heslo, ix.sul, ix.iterace);
   assert.equal((await Sifra.desifruj(k, '2026-12-28.enc', obsah))[1].popis, 'Popis');

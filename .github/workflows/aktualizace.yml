@@ -6,6 +6,11 @@ on:
     - cron: '13,43 5-9 * * *'
     - cron: '27 11,14,17 * * *'
   workflow_dispatch:
+    inputs:
+      zkusebni_mail:
+        description: Poslat hned zkušební mail na adresy v PRIJEMCI
+        type: boolean
+        default: false
 permissions:
   contents: write
   pages: write
@@ -43,6 +48,8 @@ jobs:
           HESLO: ${{ secrets.HESLO }}
           SLOVA: ${{ secrets.SLOVA }}
           PREPOSLAL: ${{ secrets.PREPOSLAL }}
+          PRIJEMCI: ${{ secrets.PRIJEMCI }}
+          ZKUSEBNI: ${{ inputs.zkusebni_mail }}
         run: node src/aktualizuj.js
       - name: Uložit zašifrovaná data
         if: steps.data.outputs.zmena == 'true'

@@ -117,7 +117,20 @@ function Core() {
     };
   }
 
-  return { extract: extract, norm: norm, parseMail: parseMail, contains: contains, index: index, stem: stem, score: score };
+  /** Zakázku z obou zdrojů vrátí jednou, podle Věstníku, který má i CPV a hodnotu. hod = hodnocení podle id. */
+  function sluc(vse, hod) {
+    function klic(z) { return norm(z.nazev).replace(/[^a-z0-9]+/g, ' ').trim() + '|' + norm(z.zadavatel).replace(/[^a-z0-9]+/g, ' ').trim(); }
+    var vvz = {};
+    vse.forEach(function (z) { z.zdroje = [z.zdroj]; if (z.zdroj === 'vvz') (vvz[klic(z)] = vvz[klic(z)] || []).push(z); });
+    return vse.filter(function (z) {
+      var v = z.zdroj === 'gov' && vvz[klic(z)];
+      if (!v) return true;
+      v.forEach(function (x) { x.zdroje = ['vvz', 'gov']; if (!(z.pridano > x.pridano)) x.pridano = z.pridano; if (hod[z.id] && !hod[x.id]) hod[x.id] = hod[z.id]; });
+      return false;
+    });
+  }
+
+  return { sluc: sluc, extract: extract, norm: norm, parseMail: parseMail, contains: contains, index: index, stem: stem, score: score };
 }
 
 if (typeof module !== 'undefined') module.exports = { Core: Core };
